@@ -176,6 +176,12 @@ pub enum ReaderEvent {
     Locate,
     /// A link in a Markdown document points at another file: open it in a tab.
     OpenPath(PathBuf),
+    /// A link in a PDF points at another file: open it in a tab, at
+    /// `page` (0-based) when the link names one.
+    OpenLinked {
+        path: PathBuf,
+        page: Option<u32>,
+    },
     /// Zoom in a book changed the text size (points), for every book.
     BookText(f32),
     /// Presentation mode started or ended (the workspace goes full screen).

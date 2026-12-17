@@ -243,6 +243,13 @@ pub enum LinkTarget {
         y: Option<f32>,
     },
     Uri(String),
+    /// Another file on this computer: a path as the document gives it
+    /// (relative to the document's folder, or absolute), with an optional
+    /// 0-based page to show in it. See [`crate::file_link`].
+    File {
+        path: String,
+        page: Option<u32>,
+    },
 }
 
 /// A request to render (part of) a page.

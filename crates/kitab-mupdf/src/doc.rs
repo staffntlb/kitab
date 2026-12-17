@@ -798,6 +798,19 @@ pub(crate) fn links(doc: &OpenDoc, page: u32) -> Result<Vec<Link>, String> {
         .map_err(|e| e.to_string())?;
     let mut out = Vec::new();
     for link in page.links().map_err(|e| e.to_string())? {
+        // A link to another file: MuPDF reads `other.pdf#page=3` as page 3
+        // of this document, so its path is looked at first. Only in PDFs:
+        // a book's links between its own chapters are relative paths too.
+        let file = (doc.format == Format::Pdf && !link.uri.starts_with('#'))
+            .then(|| kitab_core::file_link(&link.uri))
+            .flatten();
+        if let Some((path, page)) = file {
+            out.push(Link {
+                rect: rect_of(link.bounds),
+                target: LinkTarget::File { path, page },
+            });
+            continue;
+        }
         let target = match link.dest {
             Some(d) if d.loc.page_number < doc.page_count => LinkTarget::Page {
                 page: d.loc.page_number,

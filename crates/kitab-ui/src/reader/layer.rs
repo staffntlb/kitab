@@ -174,7 +174,27 @@ impl Reader {
             }
             LinkTarget::Uri(uri) if safe_uri(uri) => cx.open_url(uri),
             LinkTarget::Uri(_) => {}
+            LinkTarget::File { path, page } => {
+                let path = self.linked_path(path);
+                if path.is_file() {
+                    cx.emit(super::ReaderEvent::OpenLinked { path, page: *page });
+                } else {
+                    let name = path.file_name().map_or_else(
+                        || path.display().to_string(),
+                        |n| n.to_string_lossy().into_owned(),
+                    );
+                    cx.emit(super::ReaderEvent::Message(format!(
+                        "Can't find {name}, the file this link opens"
+                    )));
+                }
+            }
         }
+    }
+
+    /// Where a link to another file points: a relative path is taken from
+    /// this document's folder.
+    pub(super) fn linked_path(&self, path: &str) -> std::path::PathBuf {
+        linked_path(&self.path, path)
     }
 
     /// Go to `page` (remembered for Alt+Left), with the spot `y` points
@@ -292,6 +312,17 @@ impl Reader {
                             }
                             LinkTarget::Uri(u) if safe_uri(u) => u.clone().into(),
                             LinkTarget::Uri(_) => "Kitab doesn't open this kind of link".into(),
+                            LinkTarget::File { path, page } => {
+                                let path = self.linked_path(path);
+                                let name = path.file_name().map_or_else(
+                                    || path.display().to_string(),
+                                    |n| n.to_string_lossy().into_owned(),
+                                );
+                                match page {
+                                    Some(p) => format!("Open {name} at page {}", p + 1).into(),
+                                    None => format!("Open {name}").into(),
+                                }
+                            }
                         };
                         LinkInfo {
                             link: link.clone(),
@@ -407,6 +438,19 @@ impl Reader {
     }
 }
 
+/// The file a link to `path` opens, from the document at `doc`: a relative
+/// path from the document's folder, with a Windows document's backslashes
+/// read as folder separators on other systems too.
+fn linked_path(doc: &std::path::Path, path: &str) -> std::path::PathBuf {
+    let path = if cfg!(windows) {
+        path.to_string()
+    } else {
+        path.replace('\\', "/")
+    };
+    let dir = doc.parent().unwrap_or(std::path::Path::new(""));
+    dir.join(path)
+}
+
 /// The key that previews a link: Ctrl, or Cmd on a Mac (where Ctrl+click
 /// is a right-click).
 pub(super) fn peek_held(m: &Modifiers) -> bool {
@@ -419,7 +463,30 @@ pub(super) fn peek_held(m: &Modifiers) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::safe_uri;
+    use super::{linked_path, safe_uri};
+    use std::path::{Path, PathBuf};
+
+    #[test]
+    fn links_to_files_are_found_from_the_documents_folder() {
+        let doc = Path::new("/books/set/one.pdf");
+        assert_eq!(
+            linked_path(doc, "two.pdf"),
+            PathBuf::from("/books/set/two.pdf")
+        );
+        assert_eq!(
+            linked_path(doc, "../other/three.pdf"),
+            PathBuf::from("/books/set/../other/three.pdf")
+        );
+        assert_eq!(
+            linked_path(doc, "/elsewhere/four.pdf"),
+            PathBuf::from("/elsewhere/four.pdf")
+        );
+        #[cfg(not(windows))]
+        assert_eq!(
+            linked_path(doc, "sub\\five.pdf"),
+            PathBuf::from("/books/set/sub/five.pdf")
+        );
+    }
 
     #[test]
     fn only_web_and_mail_links_open() {

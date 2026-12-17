@@ -383,7 +383,7 @@ fn links_on_page_1_of_01() {
         .iter()
         .filter_map(|l| match l.target {
             LinkTarget::Page { page, .. } => Some(page),
-            LinkTarget::Uri(_) => None,
+            LinkTarget::Uri(_) | LinkTarget::File { .. } => None,
         })
         .collect();
     assert_eq!(internal, vec![target - 1], "internal link to page {target}");
@@ -664,4 +664,70 @@ fn existing_annotations_are_listed() {
     let (plain, _) = open("01-text-outline.pdf");
     assert!(engine().annotations(plain).unwrap().is_empty());
     engine().close(plain);
+}
+
+/// A PDF's links to other files (GoToR actions, and URI actions that are
+/// only a relative path) open those files, not pages of this one: MuPDF
+/// alone reads `other.pdf#page=3` as page 3 here.
+#[test]
+fn links_to_other_pdfs_name_the_file_and_page() {
+    let annot = |rect: &str, action: &str| {
+        format!("<< /Type /Annot /Subtype /Link /Rect [{rect}] /Border [0 0 0] /A {action} >>")
+    };
+    let objects = [
+        "<< /Type /Catalog /Pages 2 0 R >>".to_string(),
+        "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>".to_string(),
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /Annots [5 0 R 6 0 R 7 0 R 8 0 R 9 0 R] >>".to_string(),
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] >>".to_string(),
+        annot("10 10 50 50", "<< /S /GoToR /F (chapter two.pdf) /D [2 /Fit] >>"),
+        annot("60 10 100 50", "<< /S /GoToR /F << /Type /Filespec /F (../other/b.pdf) >> /D [0 /XYZ null null null] >>"),
+        annot("110 10 150 50", "<< /S /URI /URI (notes/c.pdf#page=3) >>"),
+        annot("160 10 200 50", "<< /S /URI /URI (https://example.org/) >>"),
+        annot("210 10 250 50", "<< /S /GoTo /D [4 0 R /Fit] >>"),
+    ];
+    let mut pdf = b"%PDF-1.7\n".to_vec();
+    let mut offsets = Vec::new();
+    for (i, o) in objects.iter().enumerate() {
+        offsets.push(pdf.len());
+        pdf.extend(format!("{} 0 obj\n{o}\nendobj\n", i + 1).as_bytes());
+    }
+    let xref = pdf.len();
+    pdf.extend(format!("xref\n0 {}\n0000000000 65535 f \n", objects.len() + 1).as_bytes());
+    for o in offsets {
+        pdf.extend(format!("{o:010} 00000 n \n").as_bytes());
+    }
+    pdf.extend(
+        format!(
+            "trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n",
+            objects.len() + 1
+        )
+        .as_bytes(),
+    );
+    let path = std::env::temp_dir().join(format!("kitab-file-links-{}.pdf", std::process::id()));
+    std::fs::write(&path, pdf).unwrap();
+
+    let (id, _) = engine().open(&path, None).unwrap();
+    let mut links = engine().links(id, 0).unwrap();
+    links.sort_by(|a, b| a.rect.x.total_cmp(&b.rect.x));
+    let targets: Vec<_> = links.into_iter().map(|l| l.target).collect();
+    let _ = std::fs::remove_file(&path);
+    assert_eq!(
+        targets,
+        vec![
+            LinkTarget::File {
+                path: "chapter two.pdf".into(),
+                page: Some(2)
+            },
+            LinkTarget::File {
+                path: "../other/b.pdf".into(),
+                page: Some(0)
+            },
+            LinkTarget::File {
+                path: "notes/c.pdf".into(),
+                page: Some(2)
+            },
+            LinkTarget::Uri("https://example.org/".into()),
+            LinkTarget::Page { page: 1, y: None },
+        ]
+    );
 }

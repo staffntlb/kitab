@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Links from one PDF to another open it**: a link to a file beside the PDF (relative, such as `other.pdf` or `../notes/b.pdf`, or a full path) opens that file in a new tab, at the page the link names. Its tooltip says which file. A link to a file on another computer's shared folder is never followed.
+
 ## [1.50.1] - 2026-12-17
 
 Smoother scrolling, a scroll bar that keeps its size in Markdown and on Home, double-click and drag to select word by word, and a Microsoft Store package for Windows on Arm.

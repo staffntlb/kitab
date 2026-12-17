@@ -997,6 +997,10 @@ impl Workspace {
                         this.locate(path, window, cx);
                     }
                     ReaderEvent::OpenPath(path) => this.open_tab(path.clone(), window, cx),
+                    ReaderEvent::OpenLinked { path, page } => match page {
+                        Some(page) => this.open_tab_at(path.clone(), *page, window, cx),
+                        None => this.open_tab(path.clone(), window, cx),
+                    },
                     ReaderEvent::Presenting(on) => this.set_presenting(*on, window, cx),
                     ReaderEvent::SidebarHover(on) => {
                         this.peek_hover(side_peek::Spot::Button, *on, cx)

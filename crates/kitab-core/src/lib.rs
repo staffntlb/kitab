@@ -7,6 +7,7 @@
 //! requests, locators and reading state.
 
 pub mod archive;
+mod file_link;
 mod form;
 mod legible;
 mod markup;
@@ -16,6 +17,7 @@ pub mod notes;
 mod ranges;
 mod signature;
 pub mod spoken;
+pub use file_link::file_link;
 pub use form::*;
 pub use legible::{legible, meaningful, placeholder};
 pub use markup::*;
